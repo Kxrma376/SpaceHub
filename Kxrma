@@ -1,0 +1,271 @@
+-- 🌌 Space Hub by Kxrma (Menu interactif avec fonctions dynamiques)
+
+if game.CoreGui:FindFirstChild("SpaceHubUI") then game.CoreGui:FindFirstChild("SpaceHubUI"):Destroy() end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local cam = workspace.CurrentCamera
+local gui = Instance.new("ScreenGui", game.CoreGui)
+gui.Name = "SpaceHubUI"
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+-- Vars
+local speedOn, jumpOn, flyOn, noclipOn, espOn = false, false, false, false, false
+local flyConn, noclipConn, moveDirection = nil, nil, Vector3.zero
+local flying = false
+local originalGravity = workspace.Gravity
+
+-- Fly (contrôlable)
+local function updateFlyInput()
+	moveDirection = Vector3.zero
+	if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDirection += cam.CFrame.LookVector end
+	if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDirection -= cam.CFrame.LookVector end
+	if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDirection -= cam.CFrame.RightVector end
+	if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDirection += cam.CFrame.RightVector end
+end
+
+local function toggleFly()
+	if flying then
+		flying = false
+		if flyConn then flyConn:Disconnect() end
+		workspace.Gravity = originalGravity
+	else
+		flying = true
+		workspace.Gravity = 0
+		flyConn = RunService.RenderStepped:Connect(function()
+			updateFlyInput()
+			if moveDirection.Magnitude > 0 then
+				character:TranslateBy(moveDirection.Unit * 2.5)
+			end
+		end)
+	end
+end
+
+-- NoClip
+local function toggleNoClip()
+	if noclipOn then
+		noclipOn = false
+		if noclipConn then noclipConn:Disconnect() end
+	else
+		noclipOn = true
+		noclipConn = RunService.Stepped:Connect(function()
+			for _, v in pairs(character:GetDescendants()) do
+				if v:IsA("BasePart") then v.CanCollide = false end
+			end
+		end)
+	end
+end
+
+-- ESP
+local function toggleESP(state)
+	for _, plr in pairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character then
+			local highlight = plr.Character:FindFirstChild("SpaceHubHighlight")
+			if state and not highlight then
+				local esp = Instance.new("Highlight", plr.Character)
+				esp.Name = "SpaceHubHighlight"
+				esp.FillColor = Color3.fromRGB(255, 0, 255)
+				esp.OutlineColor = Color3.fromRGB(255, 255, 255)
+			elseif not state and highlight then
+				highlight:Destroy()
+			end
+		end
+	end
+end
+
+-- GUI
+local main = Instance.new("Frame", gui)
+main.Size = UDim2.new(0, 300, 0, 350)
+main.Position = UDim2.new(0.5, -150, 0.5, -175)
+main.BackgroundColor3 = Color3.fromRGB(40, 0, 60)
+
+-- Drag
+local dragging, dragStart, startPos = false, nil, nil
+local camViewport = workspace.CurrentCamera.ViewportSize
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1, 0, 0, 40)
+title.BackgroundColor3 = Color3.fromRGB(70, 0, 120)
+title.Text = "🌌 Space Hub"
+title.TextColor3 = Color3.fromRGB(200, 150, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 26
+title.TextStrokeTransparency = 0.8
+
+title.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = main.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStart
+		local newPos = UDim2.new(
+			0,
+			math.clamp(startPos.X.Offset + delta.X, 0, camViewport.X - main.Size.X.Offset),
+			0,
+			math.clamp(startPos.Y.Offset + delta.Y, 0, camViewport.Y - main.Size.Y.Offset)
+		)
+		main.Position = newPos
+	end
+end)
+
+-- Credit
+local credit = Instance.new("TextLabel", main)
+credit.Size = UDim2.new(1, 0, 0, 20)
+credit.Position = UDim2.new(0, 5, 0, 42)
+credit.BackgroundTransparency = 1
+credit.Text = "Made by Kxrma"
+credit.TextColor3 = Color3.fromRGB(200, 150, 255)
+credit.Font = Enum.Font.Gotham
+credit.TextSize = 14
+credit.TextXAlignment = Enum.TextXAlignment.Left
+
+-- Close button (croix)
+local closeBtn = Instance.new("TextButton", main)
+closeBtn.Size = UDim2.new(0, 30, 0, 30)
+closeBtn.Position = UDim2.new(1, -35, 0, 5)
+closeBtn.BackgroundColor3 = Color3.fromRGB(180, 0, 70)
+closeBtn.Text = "❌"
+closeBtn.TextColor3 = Color3.new(1,1,1)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 22
+
+-- Tabs
+local tabs = Instance.new("Frame", main)
+tabs.Size = UDim2.new(1, 0, 0, 40)
+tabs.Position = UDim2.new(0, 0, 0, 65)
+tabs.BackgroundTransparency = 1
+
+local content = Instance.new("Frame", main)
+content.Size = UDim2.new(1, -20, 1, -130)
+content.Position = UDim2.new(0, 10, 0, 110)
+content.BackgroundTransparency = 1
+
+local function clearContent()
+	for _, v in pairs(content:GetChildren()) do
+		if v:IsA("TextButton") then v:Destroy() end
+	end
+end
+
+local function createTab(name, pos)
+	local btn = Instance.new("TextButton", tabs)
+	btn.Size = UDim2.new(0, 100, 1, 0)
+	btn.Position = pos
+	btn.BackgroundColor3 = Color3.fromRGB(120, 0, 180)
+	btn.Text = name
+	btn.TextColor3 = Color3.new(1,1,1)
+	btn.Font = Enum.Font.Gotham
+	btn.TextSize = 18
+	return btn
+end
+
+local function createButton(txt, order, callback)
+	local btn = Instance.new("TextButton", content)
+	btn.Size = UDim2.new(0.9, 0, 0, 40)
+	btn.Position = UDim2.new(0.05, 0, 0, (order - 1) * 50)
+	btn.BackgroundColor3 = Color3.fromRGB(120, 0, 180)
+	btn.Text = txt
+	btn.TextColor3 = Color3.new(1,1,1)
+	btn.Font = Enum.Font.Gotham
+	btn.TextSize = 20
+	btn.MouseButton1Click:Connect(callback)
+	return btn
+end
+
+local tabButtons = {
+	Movement = createTab("Movement", UDim2.new(0, 0, 0, 0)),
+	Utility = createTab("Utility", UDim2.new(0, 100, 0, 0)),
+	Visual = createTab("Visual", UDim2.new(0, 200, 0, 0))
+}
+
+local function switchTab(name)
+	for n, btn in pairs(tabButtons) do
+		btn.BackgroundColor3 = (n == name) and Color3.fromRGB(180, 0, 220) or Color3.fromRGB(120, 0, 180)
+	end
+	clearContent()
+
+	if name == "Movement" then
+		local speedBtn = createButton("Enable SPEED", 1, function()
+			speedOn = not speedOn
+			humanoid.WalkSpeed = speedOn and 100 or 16
+			speedBtn.Text = speedOn and "Disable SPEED" or "Enable SPEED"
+		end)
+
+		local jumpBtn = createButton("Enable JUMP", 2, function()
+			jumpOn = not jumpOn
+			humanoid.UseJumpPower = true
+			humanoid.JumpPower = jumpOn and 120 or 50
+			jumpBtn.Text = jumpOn and "Disable JUMP" or "Enable JUMP"
+		end)
+
+	elseif name == "Utility" then
+		local flyBtn = createButton("Enable FLY", 1, function()
+			toggleFly()
+			flyOn = not flyOn
+			flyBtn.Text = flyOn and "Disable FLY" or "Enable FLY"
+		end)
+
+		local noclipBtn = createButton("Enable NOCLIP", 2, function()
+			toggleNoClip()
+			noclipOn = not noclipOn
+			noclipBtn.Text = noclipOn and "Disable NOCLIP" or "Enable NOCLIP"
+		end)
+
+	elseif name == "Visual" then
+		local espBtn = createButton("Enable ESP", 1, function()
+			espOn = not espOn
+			toggleESP(espOn)
+			espBtn.Text = espOn and "Disable ESP" or "Enable ESP"
+		end)
+	end
+end
+
+for name, btn in pairs(tabButtons) do
+	btn.MouseButton1Click:Connect(function()
+		switchTab(name)
+	end)
+end
+switchTab("Movement")
+
+-- Logo pour rouvrir le menu
+local logoBtn = Instance.new("TextButton", gui)
+logoBtn.Size = UDim2.new(0, 50, 0, 50)
+logoBtn.Position = UDim2.new(0, 10, 0, 10)
+logoBtn.BackgroundColor3 = Color3.fromRGB(70, 0, 120)
+logoBtn.Text = "🌌"
+logoBtn.TextColor3 = Color3.new(1,1,1)
+logoBtn.Font = Enum.Font.GothamBold
+logoBtn.TextSize = 30
+logoBtn.Visible = false
+
+logoBtn.MouseButton1Click:Connect(function()
+	main.Visible = true
+	logoBtn.Visible = false
+end)
+
+-- Fermeture du menu
+closeBtn.MouseButton1Click:Connect(function()
+	main.Visible = false
+	logoBtn.Visible = true
+end)
+
+-- Persistance des effets après respawn
+player.CharacterAdded:Connect(function(char)
+	character = char
+	humanoid = char:WaitForChild("Humanoid")
+	if speedOn then humanoid.WalkSpeed = 100 end
+	if jumpOn then humanoid.JumpPower = 120 end
+end)
